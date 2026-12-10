@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Display Simulator (VHDL TextIO - Multi-Frame & GIF)</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            padding: 20px;
+            background-color: #f5f5f5;
+            color: #222;
+        }
+        .controls {
+            background: #fff;
+            padding: 15px 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+            margin-bottom: 20px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+        }
+        .controls h3 {
+            width: 100%;
+            margin: 0 0 5px 0;
+        }
+        button, select, input[type="file"], input[type="number"] {
+            padding: 6px 10px;
+            font-size: 14px;
+        }
+        input[type="number"] {
+            width: 70px;
+        }
+        button {
+            cursor: pointer;
+            background-color: #0066cc;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+        }
+        button:hover {
+            background-color: #0052a3;
+        }
+        button:disabled {
+            background-color: #aaa;
+            cursor: not-allowed;
+        }
+        #status {
+            font-size: 14px;
+            color: #555;
+            margin-left: 8px;
+        }
+        .display-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 24px;
+            align-items: flex-start;
+        }
+        .panel {
+            background: #fff;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+            flex: 1 1 400px;
+            min-width: 320px;
+        }
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 10px;
+            min-height: 36px;
+        }
+        .panel-header h2 {
+            margin: 0;
+            font-size: 18px;
+        }
+        .frame-nav {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        canvas, #gifPreview {
+            border: 4px solid #333;
+            background-color: #000;
+            max-width: 100%;
+            height: auto;
+            display: block;
+            image-rendering: pixelated;
+        }
+        .placeholder {
+            width: 100%;
+            min-height: 240px;
+            border: 4px solid #333;
+            background-color: #111;
+            color: #888;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-sizing: border-box;
+        }
+        .download-btn {
+            background-color: #28a745;
+            color: #fff;
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-size: 14px;
+            display: none;
+        }
+        .download-btn:hover {
+            background-color: #218838;
+        }
+    </style>
+</head>
+<body>
+    <h1>Display Simulator (VHDL TextIO)</h1>
+
+    <div class="controls">
+        <h3>Selecione um ou mais arquivos <i>rgb.txt</i> gerados pela simulação</h3>
+        <input type="file" id="fileInput" multiple accept=".txt">
+
+        <label for="res">Resolução:</label>
+        <select id="res">
+            <option value="640x480" selected>640x480</option>
+            <option value="800x600">800x600</option>
+            <option value="1280x720">1280x720</option>
+        </select>
+
+        <label for="fpsInput">FPS:</label>
+        <input type="number" id="fpsInput" value="1" min="0.1" max="50" step="0.5">
+
+        <button id="simulate">Renderizar e Gerar GIF</button>
+        <span id="status"></span>
+    </div>
+
+    <div class="display-container">
+        <!-- Painel do GIF -->
+        <div class="panel">
+            <div class="panel-header">
+                <h2 id="gifTitle">Animação GIF (1 FPS)</h2>
+                <button id="downloadGif" class="download-btn" type="button">Baixar GIF</button>
+            </div>
+            <div id="gifPlaceholder" class="placeholder">O GIF gerado aparecerá aqui</div>
+            <img id="gifPreview" style="display: none;" alt="GIF da simulação">
+        </div>
+
+        <!-- Painel do Frame Estático -->
+        <div class="panel">
+            <div class="panel-header">
+                <h2>Frame Estático</h2>
+                <div class="frame-nav">
+                    <button id="prevFrame" disabled title="Frame anterior">◀</button>
+                    <select id="frameSelect" disabled>
+                        <option>Nenhum frame carregado</option>
+                    </select>
+                    <button id="nextFrame" disabled title="Próximo frame">▶</button>
+                </div>
+            </div>
+            <canvas id="canvas" width="640" height="480"></canvas>
+        </div>
+    </div>
+
+    <script>
+    const resolutionSelect = document.getElementById('res');
+    const fpsInput = document.getElementById('fpsInput');
+    const fileInput = document.getElementById('fileInput');
+    const simulateBtn = document.getElementById('simulate');
+    const statusEl = document.getElementById('status');
+
+    const gifTitle = document.getElementById('gifTitle');
+    const gifPreview = document.getElementById('gifPreview');
+    const gifPlaceholder = document.getElementById('gifPlaceholder');
+    const downloadGifBtn = document.getElementById('downloadGif');
+
+    const canvas = document.getElementById('canvas');
+    const frameSelect = document.getElementById('frameSelect');
+    const prevFrameBtn = document.getElementById('prevFrame');
+    const nextFrameBtn = document.getElementById('nextFrame');
+
+    let loadedFrames = []; // [{ name, rgba, width, height }]
+    let currentGifUrl = null;
+    let currentGifBlob = null;
+
+    function getValidFps() {
+        let fps = parseFloat(fpsInput.value);
+        if (isNaN(fps) || fps <= 0) fps = 1;
+        if (fps > 50) fps = 50; // Limite prático do formato GIF (delay mínimo de 20ms)
+        return fps;
+    }
+
+    async function rebuildGifFromLoadedFrames() {
+        if (loadedFrames.length === 0) return;
+
+        const fps = getValidFps();
+        const delayCentisec = Math.max(2, Math.round(100 / fps));
+        const { width, height } = loadedFrames[0];
+
+        gifTitle.textContent = `Animação GIF (${fps} FPS)`;
+        statusEl.textContent = `Gerando GIF (${loadedFrames.length} frame(s) a ${fps} FPS)...`;
+        await new Promise(r => setTimeout(r, 20));
+
+        const gifBytes = encodeGIF(
+            loadedFrames.map(f => f.rgba),
+            width,
+            height,
+            delayCentisec
+        );
+
+        if (currentGifUrl) {
+            URL.revokeObjectURL(currentGifUrl);
+        }
+        currentGifBlob = new Blob([gifBytes], { type: 'image/gif' });
+        currentGifUrl = URL.createObjectURL(currentGifBlob);
+
+        gifPreview.src = currentGifUrl;
+        gifPreview.style.display = 'block';
+        gifPlaceholder.style.display = 'none';
+
+        downloadGifBtn.textContent = `Baixar GIF (${loadedFrames.length} frame${loadedFrames.length > 1 ? 's' : ''})`;
+        downloadGifBtn.style.display = 'inline-block';
+
+        statusEl.textContent = `Concluído! ${loadedFrames.length} frame(s) em ${width}x${height} (${fps} FPS).`;
+    }
+
+    simulateBtn.addEventListener("click", async function() {
+        if (fileInput.files.length === 0) {
+            alert("Por favor, selecione pelo menos um arquivo.");
+            return;
+        }
+
+        const [width, height] = resolutionSelect.value.split("x").map(Number);
+
+        // Ordenação natural para manter frame1, frame2, ..., frame10 na sequência correta
+        const files = Array.from(fileInput.files).sort((a, b) =>
+            a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+        );
+
+        simulateBtn.disabled = true;
+        statusEl.textContent = `Lendo ${files.length} arquivo(s)...`;
+
+        try {
+            const contents = await Promise.all(files.map(readFileAsText));
+
+            loadedFrames = [];
+            let incompleteCount = 0;
+
+            for (let i = 0; i < contents.length; i++) {
+                const parsed = parseVHDLFrame(contents[i], width, height);
+                if (parsed.incomplete) incompleteCount++;
+                loadedFrames.push({
+                    name: files[i].name,
+                    rgba: parsed.rgba,
+                    width,
+                    height
+                });
+            }
+
+            if (incompleteCount > 0) {
+                alert(`Aviso: ${incompleteCount} arquivo(s) têm menos pixels que a resolução selecionada (${width}x${height}).`);
+            }
+
+            populateFrameSelector();
+            renderStaticFrame(0);
+
+            await rebuildGifFromLoadedFrames();
+        } catch (err) {
+            console.error(err);
+            statusEl.textContent = "Erro ao processar os arquivos.";
+            alert("Ocorreu um erro ao processar os arquivos: " + err.message);
+        } finally {
+            simulateBtn.disabled = false;
+        }
+    });
+
+    // Atualiza o GIF automaticamente ao mudar o FPS se os frames já estiverem carregados
+    fpsInput.addEventListener("change", async function() {
+        const fps = getValidFps();
+        fpsInput.value = fps;
+        gifTitle.textContent = `Animação GIF (${fps} FPS)`;
+        if (loadedFrames.length > 0) {
+            simulateBtn.disabled = true;
+            try {
+                await rebuildGifFromLoadedFrames();
+            } finally {
+                simulateBtn.disabled = false;
+            }
+        }
+    });
+
+    downloadGifBtn.addEventListener("click", function() {
+        if (!currentGifBlob) return;
+        const url = URL.createObjectURL(currentGifBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `simulacao_vhdl_${getValidFps()}fps.gif`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    frameSelect.addEventListener("change", function() {
+        renderStaticFrame(Number(this.value));
+    });
+
+    prevFrameBtn.addEventListener("click", function() {
+        const idx = Number(frameSelect.value);
+        if (idx > 0) {
+            frameSelect.value = idx - 1;
+            renderStaticFrame(idx - 1);
+        }
+    });
+
+    nextFrameBtn.addEventListener("click", function() {
+        const idx = Number(frameSelect.value);
+        if (idx < loadedFrames.length - 1) {
+            frameSelect.value = idx + 1;
+            renderStaticFrame(idx + 1);
+        }
+    });
+
+    function readFileAsText(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsText(file);
+        });
+    }
+
+    function parseVHDLFrame(fileContent, width, height) {
+        const lines = fileContent.split(/\r?\n/);
+        const totalPixels = width * height;
+        const incomplete = lines.length < totalPixels;
+
+        const rgba = new Uint8ClampedArray(totalPixels * 4);
+        let pixelIdx = 0;
+
+        for (let i = 0; i < totalPixels; i++) {
+            const hexString = lines[i] ? lines[i].trim() : "";
+            let colorInt = parseInt(hexString, 16);
+            if (isNaN(colorInt)) {
+                colorInt = 0;
+            }
+
+            rgba[pixelIdx++] = (colorInt >> 16) & 0xFF; // R
+            rgba[pixelIdx++] = (colorInt >> 8) & 0xFF;  // G
+            rgba[pixelIdx++] = colorInt & 0xFF;         // B
+            rgba[pixelIdx++] = 255;                     // A
+        }
+
+        return { rgba, incomplete };
+    }
+
+    function populateFrameSelector() {
+        frameSelect.innerHTML = "";
+        loadedFrames.forEach((frame, index) => {
+            const opt = document.createElement("option");
+            opt.value = index;
+            opt.textContent = `Frame ${index + 1} — ${frame.name}`;
+            frameSelect.appendChild(opt);
+        });
+
+        const hasFrames = loadedFrames.length > 0;
+        frameSelect.disabled = !hasFrames;
+        updateNavButtons(0);
+    }
+
+    function updateNavButtons(index) {
+        prevFrameBtn.disabled = index <= 0;
+        nextFrameBtn.disabled = index >= loadedFrames.length - 1;
+    }
+
+    function renderStaticFrame(index) {
+        const frame = loadedFrames[index];
+        if (!frame) return;
+
+        canvas.width = frame.width;
+        canvas.height = frame.height;
+
+        const ctx = canvas.getContext('2d', { alpha: false });
+        const imgData = new ImageData(frame.rgba, frame.width, frame.height);
+        ctx.putImageData(imgData, 0, 0);
+
+        updateNavButtons(index);
+    }
+
+    // =========================================================================
+    // Codificador GIF89a com Paleta Exata e LZW compatível com todos os players
+    // =========================================================================
+    function buildDynamicPalette(framesRGBA, pixelCount) {
+        const colorCounts = new Map();
+
+        for (let f = 0; f < framesRGBA.length; f++) {
+            const rgba = framesRGBA[f];
+            for (let p = 0; p < pixelCount * 4; p += 4) {
+                const key = (rgba[p] << 16) | (rgba[p + 1] << 8) | rgba[p + 2];
+                colorCounts.set(key, (colorCounts.get(key) || 0) + 1);
+            }
+        }
+
+        const sortedColors = Array.from(colorCounts.entries())
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 256)
+            .map(entry => entry[0]);
+
+        const palette = new Uint8Array(256 * 3);
+        const colorToIndex = new Map();
+
+        for (let i = 0; i < sortedColors.length; i++) {
+            const c = sortedColors[i];
+            palette[i * 3]     = (c >> 16) & 0xFF;
+            palette[i * 3 + 1] = (c >> 8) & 0xFF;
+            palette[i * 3 + 2] = c & 0xFF;
+            colorToIndex.set(c, i);
+        }
+
+        return { palette, colorToIndex, paletteSize: sortedColors.length };
+    }
+
+    function quantizeFrame(rgba, pixelCount, paletteInfo) {
+        const { palette, colorToIndex, paletteSize } = paletteInfo;
+        const indexed = new Uint8Array(pixelCount);
+
+        for (let i = 0, p = 0; i < pixelCount; i++, p += 4) {
+            const r = rgba[p];
+            const g = rgba[p + 1];
+            const b = rgba[p + 2];
+            const key = (r << 16) | (g << 8) | b;
+
+            let idx = colorToIndex.get(key);
+            if (idx === undefined) {
+                let bestDist = Infinity;
+                idx = 0;
+                for (let c = 0; c < paletteSize; c++) {
+                    const dr = r - palette[c * 3];
+                    const dg = g - palette[c * 3 + 1];
+                    const db = b - palette[c * 3 + 2];
+                    const dist = dr * dr + dg * dg + db * db;
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        idx = c;
+                    }
+                }
+                colorToIndex.set(key, idx);
+            }
+            indexed[i] = idx;
+        }
+        return indexed;
+    }
+
+    function lzwEncode(pixels, out) {
+        const minCodeSize = 8;
+        const clearCode = 1 << minCodeSize; // 256
+        const eoiCode = clearCode + 1;      // 257
+
+        out.push(minCodeSize);
+
+        const table = new Uint16Array(4096 * 256);
+        let nextCode = eoiCode + 1;
+        let codeSize = minCodeSize + 1;
+
+        let bitBuf = 0;
+        let bitCount = 0;
+        const subBlock = new Uint8Array(255);
+        let subLen = 0;
+
+        function flushSubBlock() {
+            if (subLen > 0) {
+                out.push(subLen);
+                for (let i = 0; i < subLen; i++) {
+                    out.push(subBlock[i]);
+                }
+                subLen = 0;
+            }
+        }
+
+        function emitCode(code) {
+            bitBuf |= (code << bitCount);
+            bitCount += codeSize;
+            while (bitCount >= 8) {
+                subBlock[subLen++] = bitBuf & 0xFF;
+                bitBuf >>= 8;
+                bitCount -= 8;
+                if (subLen === 255) {
+                    flushSubBlock();
+                }
+            }
+        }
+
+        emitCode(clearCode);
+
+        let prefix = pixels[0];
+        for (let i = 1; i < pixels.length; i++) {
+            const k = pixels[i];
+            const key = (prefix << 8) | k;
+            const found = table[key];
+
+            if (found !== 0) {
+                prefix = found;
+            } else {
+                emitCode(prefix);
+
+                if (nextCode < 4095) {
+                    table[key] = nextCode++;
+                    if (nextCode > (1 << codeSize) && codeSize < 12) {
+                        codeSize++;
+                    }
+                } else {
+                    emitCode(clearCode);
+                    table.fill(0);
+                    nextCode = eoiCode + 1;
+                    codeSize = minCodeSize + 1;
+                }
+
+                prefix = k;
+            }
+        }
+
+        emitCode(prefix);
+
+        if (nextCode === (1 << codeSize) && codeSize < 12) {
+            codeSize++;
+        }
+
+        emitCode(eoiCode);
+
+        if (bitCount > 0) {
+            subBlock[subLen++] = bitBuf & 0xFF;
+        }
+        flushSubBlock();
+        out.push(0x00); // Terminador de blocos
+    }
+
+    function encodeGIF(framesRGBA, width, height, delayCentisec) {
+        const out = [];
+        const pixelCount = width * height;
+        const paletteInfo = buildDynamicPalette(framesRGBA, pixelCount);
+        const palette = paletteInfo.palette;
+
+        // Cabeçalho GIF89a
+        out.push(0x47, 0x49, 0x46, 0x38, 0x39, 0x61);
+
+        // Logical Screen Descriptor
+        out.push(
+            width & 0xFF, (width >> 8) & 0xFF,
+            height & 0xFF, (height >> 8) & 0xFF,
+            0xF7, // Global Color Table = 1, Color Res = 7, Sort = 0, Size = 7 (256 cores)
+            0x00, // Background Color Index
+            0x00  // Pixel Aspect Ratio
+        );
+
+        // Global Color Table (768 bytes)
+        for (let i = 0; i < palette.length; i++) {
+            out.push(palette[i]);
+        }
+
+        // Extensão NETSCAPE2.0 (loop infinito)
+        out.push(
+            0x21, 0xFF, 0x0B,
+            0x4E, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2E, 0x30,
+            0x03, 0x01, 0x00, 0x00, 0x00
+        );
+
+        const delayLo = delayCentisec & 0xFF;
+        const delayHi = (delayCentisec >> 8) & 0xFF;
+
+        for (let f = 0; f < framesRGBA.length; f++) {
+            // Graphic Control Extension
+            out.push(0x21, 0xF9, 0x04, 0x04, delayLo, delayHi, 0x00, 0x00);
+
+            // Image Descriptor
+            out.push(
+                0x2C,
+                0x00, 0x00, 0x00, 0x00, // Left, Top
+                width & 0xFF, (width >> 8) & 0xFF,
+                height & 0xFF, (height >> 8) & 0xFF,
+                0x00 // Sem paleta local, não entrelaçado
+            );
+
+            const indexed = quantizeFrame(framesRGBA[f], pixelCount, paletteInfo);
+            lzwEncode(indexed, out);
+        }
+
+        // Trailer do GIF
+        out.push(0x3B);
+
+        return new Uint8Array(out);
+    }
+    </script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+# Simulador externo (Verilator / C++ / executavel local)
+simulador/
+
+# Artefatos de simulacao (ModelSim / GHDL / TextIO)
+work/
+transcript
+vsim.wlf
+*.wlf
+*.cf
+frame_q*.txt
+rgb_*.txt
+
+# Artefatos de sintese e implementacao (Xilinx ISE / PlanAhead)
+_xmsgs/
+xst/
+iseconfig/
+xlnx_auto_0_xdb/
+planAhead_run_*/
+*.bit
+*.bgn
+*.bld
+*.cmd_log
+*.drc
+*.gise
+*.lso
+*.map
+*.mrp
+*.ncd
+*.ngc
+*.ngd
+*.ngm
+*.ngr
+*.pad
+*.par
+*.pcf
+*.prj
+*.ptwx
+*.stx
+*.syr
+*.twr
+*.twx
+*.unroutes
+*.ut
+*.xise
+*.xpi
+*.xst
+*.log
+
+# Arquivos de sistema / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+.vscode/

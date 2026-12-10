@@ -1,0 +1,77 @@
+# PlanAhead Generated physical constraints 
+
+NET "clk_50mhz" LOC = E12;
+NET "rst_btn" LOC = R13;
+NET "ps2_clk" LOC = W12;
+NET "ps2_data" LOC = V11;
+NET "vga_hsync" LOC = C11;
+NET "vga_vsync" LOC = B11;
+NET "vga_r[3]" LOC = C8;
+NET "vga_r[2]" LOC = B8;
+NET "vga_r[1]" LOC = B3;
+NET "vga_r[0]" LOC = A3;
+NET "vga_g[3]" LOC = D6;
+NET "vga_g[2]" LOC = C6;
+NET "vga_g[1]" LOC = D5;
+NET "vga_g[0]" LOC = C5;
+NET "vga_b[3]" LOC = C9;
+NET "vga_b[2]" LOC = B9;
+NET "vga_b[1]" LOC = D7;
+NET "vga_b[0]" LOC = C7;
+
+# PlanAhead Generated IO constraints 
+
+NET "clk_50mhz" IOSTANDARD = LVCMOS33;
+NET "rst_btn" IOSTANDARD = LVCMOS33;
+NET "ps2_clk" IOSTANDARD = LVCMOS33;
+NET "ps2_data" IOSTANDARD = LVCMOS33;
+NET "vga_hsync" IOSTANDARD = LVCMOS33;
+NET "vga_vsync" IOSTANDARD = LVCMOS33;
+NET "vga_r[3]" IOSTANDARD = LVCMOS33;
+NET "vga_r[2]" IOSTANDARD = LVCMOS33;
+NET "vga_r[1]" IOSTANDARD = LVCMOS33;
+NET "vga_r[0]" IOSTANDARD = LVCMOS33;
+NET "vga_g[3]" IOSTANDARD = LVCMOS33;
+NET "vga_g[2]" IOSTANDARD = LVCMOS33;
+NET "vga_g[1]" IOSTANDARD = LVCMOS33;
+NET "vga_g[0]" IOSTANDARD = LVCMOS33;
+NET "vga_b[3]" IOSTANDARD = LVCMOS33;
+NET "vga_b[2]" IOSTANDARD = LVCMOS33;
+NET "vga_b[1]" IOSTANDARD = LVCMOS33;
+NET "vga_b[0]" IOSTANDARD = LVCMOS33;
+
+NET "ps2_clk" DRIVE = 8;
+NET "ps2_data" DRIVE = 8;
+NET "vga_hsync" DRIVE = 8;
+NET "vga_vsync" DRIVE = 8;
+NET "vga_r[3]" DRIVE = 8;
+NET "vga_r[2]" DRIVE = 8;
+NET "vga_r[1]" DRIVE = 8;
+NET "vga_r[0]" DRIVE = 8;
+NET "vga_g[3]" DRIVE = 8;
+NET "vga_g[2]" DRIVE = 8;
+NET "vga_g[1]" DRIVE = 8;
+NET "vga_g[0]" DRIVE = 8;
+NET "vga_b[3]" DRIVE = 8;
+NET "vga_b[2]" DRIVE = 8;
+NET "vga_b[1]" DRIVE = 8;
+NET "vga_b[0]" DRIVE = 8;
+
+NET "ps2_clk" SLEW = SLOW;
+NET "ps2_data" SLEW = SLOW;
+NET "vga_hsync" SLEW = FAST;
+NET "vga_vsync" SLEW = FAST;
+NET "vga_r[3]" SLEW = FAST;
+NET "vga_r[2]" SLEW = FAST;
+NET "vga_r[1]" SLEW = FAST;
+NET "vga_r[0]" SLEW = FAST;
+NET "vga_g[3]" SLEW = FAST;
+NET "vga_g[2]" SLEW = FAST;
+NET "vga_g[1]" SLEW = FAST;
+NET "vga_g[0]" SLEW = FAST;
+NET "vga_b[3]" SLEW = FAST;
+NET "vga_b[2]" SLEW = FAST;
+NET "vga_b[1]" SLEW = FAST;
+NET "vga_b[0]" SLEW = FAST;
+
+NET "rst_btn" PULLDOWN;
