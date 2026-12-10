@@ -18,7 +18,7 @@ A arquitetura foi projetada de forma modular e totalmente síncrona em **50 MHz*
 
 ## 1.2. Diagrama Completo de Funcionamento
 
-O diagrama abaixo reflete fielmente a hierarquia de instanciação definida em [`top_level.vhd`](../top_level.vhd) e [`controlador_jogo.vhd`](../controlador_jogo.vhd), com os barramentos e sinais trocados entre os módulos internos e as interfaces externas:
+O diagrama abaixo mostra a hierarquia de módulos definida em [`top_level.vhd`](../top_level.vhd) e [`controlador_jogo.vhd`](../controlador_jogo.vhd), com os barramentos e sinais trocados entre os módulos internos e as interfaces externas:
 
 ```mermaid
 flowchart TB
@@ -101,14 +101,14 @@ Todas as conexões físicas com a placa **Spartan-3AN** estão mapeadas em [`Top
 
 ### Protocolo PS/2 (Entrada)
 - Pacote serial de **11 bits** por byte (*Scan Code Set 2*): 1 *start bit* (`0`), 8 bits de dados (LSB primeiro), 1 bit de paridade ímpar e 1 *stop bit* (`1`).
-- Amostragem realizada na borda de descida de `ps2_clk` já filtrado (debounce de 200 ciclos = **4 µs** a 50 MHz) e detectada de forma puramente síncrona no domínio de 50 MHz (`deb_ps2_clk_ant = '1' and deb_ps2_clk = '0'`).
+- Amostragem realizada na borda de descida de `ps2_clk` já filtrado (debounce de 200 ciclos = **4 µs** a 50 MHz) e detectada de forma síncrona pelo clock de 50 MHz (`deb_ps2_clk_ant = '1' and deb_ps2_clk = '0'`).
 - Um temporizador de ociosidade (`CICLO_PAUSA = 3000` ciclos = **60 µs**) reinicia o ponteiro de bits caso um pacote seja interrompido no meio.
 
 ### Padrão VGA 640×480 @ 60 Hz (Saída)
 - **Pixel Clock:** 25 MHz (obtido por divisão por 2 do clock de 50 MHz).
 - **Varredura horizontal:** 800 pixels totais (`0..639` vídeo ativo, pulso `HSYNC = '0'` entre `656` e `751`).
 - **Varredura vertical:** 525 linhas totais (`0..479` vídeo ativo, pulso `VSYNC = '0'` entre `490` e `491`).
-- **Profundidade de cor:** 12 bits RGB (`4R, 4G, 4B`), zerados durante o intervalo de *blanking* (`video_on = '0'`).
+- **Cor:** 12 bits RGB (`4R, 4G, 4B`), mantidos em zero durante o intervalo de *blanking* (fora da área visível, `video_on = '0'`).
 
 ---
 
@@ -123,7 +123,7 @@ O arquivo [`termo_pkg.vhd`](../termo_pkg.vhd) centraliza todos os tipos e consta
   - `"01"` — `ANALISE_NULA` (não avaliada)
   - `"10"` — `ANALISE_DESLOCADA` (amarelo)
   - `"11"` — `ANALISE_CORRETA` (verde)
-- **Célula de tela (`tipo_celula_tela`, 8 bits):** empacota nos 3 bits mais significativos o ID da paleta (`[7:5]`) e nos 5 bits menos significativos o ID da letra (`[4:0]`). Essa codificação permite que a cor de análise (`2 bits`) seja convertida diretamente em paleta apenas prefixando `'0'`:
+- **Célula de tela (`tipo_celula_tela`, 8 bits):** junta em 1 byte o código da paleta nos 3 bits mais significativos (`[7:5]`) e o código da letra nos 5 bits menos significativos (`[4:0]`). Assim, o resultado da análise (`2 bits`) vira diretamente o código da paleta apenas colocando `'0'` na frente:
 
 ```vhdl
 -- Trecho de termo_pkg.vhd: formato da celula e dicionario de paletas (12-bit RGB)
@@ -159,7 +159,7 @@ Opera inteiramente no domínio de **50 MHz** em três blocos sequenciais:
 3. **Decodificação na soltura:** aguarda `0xF0` (*Break Code*) e decodifica o byte seguinte para `letra_out` ou `controles_out`, emitindo `tecla_valida = '1'` por 1 ciclo apenas se a tecla pertencer ao conjunto do jogo. A barra de espaço (`x"29"`) também é mapeada como `direita` para agilizar o avanço do cursor.
 
 ### 1.5.3. `Gerador_Aleatorio` ([`gerador_aleatorio.vhd`](../gerador_aleatorio.vhd))
-Implementa um **LFSR de 16 bits** com semente inicial `x"ACE1"` e polinômio de realimentação $x^{16} + x^{14} + x^{13} + x^{11} + 1$. O registrador desloca continuamente em *background* a 50 MHz, utilizando o instante imprevisível em que o usuário pressiona `ESC` ou troca de modo como fonte de entropia:
+Implementa um **LFSR de 16 bits** com semente inicial `x"ACE1"` e polinômio de realimentação x¹⁶ + x¹⁴ + x¹³ + x¹¹ + 1. O registrador desloca continuamente em 50 MHz. Como não é possível prever o ciclo exato em que o jogador aperta `ESC` ou troca de modo, esse instante garante um sorteio diferente a cada partida:
 
 ```vhdl
 -- Trecho de gerador_aleatorio.vhd: LFSR de 16 bits com fatiamento para 9 bits
@@ -186,7 +186,7 @@ Atua como **Maestro** da partida:
 Gerencia o buffer de 5 letras (`reg_palavra`) e o ponteiro de cursor (`estado_cursor`, de 0 a 5, onde 5 indica buffer cheio). Implementa:
 - **Algoritmo *Skipper*:** após inserir uma letra, busca a próxima lacuna vazia à direita e salta o cursor diretamente para ela (ou para 5 se não restarem lacunas vazias).
 - **Deleção inteligente (Backspace):** se `estado_cursor = 5`, recua para 4 e apaga a posição 4; se a lacuna atual já estiver vazia, recua e apaga a anterior; caso contrário, apaga a letra atual mantendo o cursor na posição.
-- **Limpeza temporizada pós-Enter:** ao validar que todas as 5 letras são diferentes de `LETRA_VAZIA`, emite `confirmar_chute <= '1'` por 1 ciclo e ativa `aguardando_limpeza` por **64 ciclos** (`cont_limpeza` de 0 a 63) antes de zerar `reg_palavra`. Isso assegura estabilidade do barramento `chute_atual` durante a captura pelo `Motor_Jogo` e pelos `Analista_Termo`.
+- **Limpeza temporizada pós-Enter:** ao validar que todas as 5 letras são diferentes de `LETRA_VAZIA`, emite `confirmar_chute <= '1'` por 1 ciclo e ativa `aguardando_limpeza` por **64 ciclos** (`cont_limpeza` de 0 a 63) antes de zerar `reg_palavra`. Isso mantém `chute_atual` estável enquanto o `Motor_Jogo` e os `Analista_Termo` registram a palavra.
 
 ### 1.5.6. `Motor_Jogo` ([`motor_jogo.vhd`](../motor_jogo.vhd)) e `Analista_Termo` ([`analista.vhd`](../analista.vhd))
 - O `Motor_Jogo` configura combinacionalmente `limite_tentativas`, `num_tabuleiros` e `mascara_vitoria` conforme `modo_jogo`, e instancia fisicamente **4 `Analista_Termo` em paralelo** via `for ... generate`.
@@ -194,13 +194,13 @@ Gerencia o buffer de 5 letras (`reg_palavra`) e o ponteiro de cursor (`estado_cu
 - Cada `Analista_Termo` congela `chute` e `alvo`, avalia as letras corretas (verdes) em **1 ciclo** marcando `alvo_usado(i) <= '1'`, e depois percorre as 5 posições em **5 ciclos** procurando correspondências deslocadas (amarelas) em posições ainda não consumidas (`alvo_usado(j) = '0'`). Essa divisão em duas fases garante contagem exata de letras repetidas.
 
 ### 1.5.7. `Montador_Matriz` ([`montador_matriz.vhd`](../montador_matriz.vhd)) e `Controlador_VGA` ([`controlador_vga.vhd`](../controlador_vga.vhd))
-Para caber com folga na Spartan-3AN, a comunicação de vídeo usa uma **grade compacta de `9 × 32` células** (`tipo_grade_jogo`, 288 células de 8 bits):
+Para caber dentro da capacidade da Spartan-3AN, a comunicação entre o montador e o VGA usa uma **grade reduzida de `9 × 32` células** (`tipo_grade_jogo`, 288 células de 8 bits):
 
 - O **`Montador_Matriz`** varre continuamente as 288 posições (`0..8` × `0..31`), mapeando 1, 2 ou 4 tabuleiros simétricos:
   - **Modo 1 (Termo):** colunas `13..17` (linhas `0..5`).
   - **Modo 2 (Dueto):** colunas `8..12` e `18..22` (linhas `0..6`).
   - **Modo 3 (Quarteto):** colunas `0..4`, `9..13`, `18..22` e `27..31` (linhas `0..8`).
-- O **`Controlador_VGA`** extrai coordenadas via fatiamento direto de bits (evitando divisores em hardware), aplica offset horizontal de `-8 px` para centralização e posiciona a grade `9 × 32` na janela central da tela (`lin_matriz` `11..19`, `col_matriz` `4..35`):
+- O **`Controlador_VGA`** calcula as coordenadas da grade usando os próprios bits dos contadores (divisão por 16 e resto por 16 sem precisar de divisores em hardware), aplica um deslocamento horizontal de `-8 pixels` para centralizar os tabuleiros e posiciona a grade `9 × 32` na janela central da tela (`lin_matriz` `11..19`, `col_matriz` `4..35`):
 
 ```vhdl
 -- Trecho de controlador_vga.vhd: fatiamento de coordenadas e acesso a ROM de sprites
@@ -222,16 +222,16 @@ endereco_rom <= celula_atual(4 downto 0) & std_logic_vector(v_count(3 downto 0))
 bit_pixel    <= linha_sprite(15 - x_interno);
 ```
 
-No estágio final de colorização, o `Controlador_VGA` aplica bordas na cor de fundo (`COR_BEGE`): **2 pixels** ao redor da célula sob o cursor (`PALETA_CURSOR`) e **1 pixel** ao redor dos demais tiles, destacando visualmente a lacuna ativa sem necessidade de sprites extras.
+Na etapa final de cor, o `Controlador_VGA` desenha bordas na cor de fundo (`COR_BEGE`): **2 pixels** ao redor da célula do cursor (`PALETA_CURSOR`) e **1 pixel** ao redor das demais células. Isso destaca a posição atual de digitação sem precisar de sprites extras.
 
 ---
 
 ## 1.6. Camada Dupla de Memória (`.coe` vs VHDL Comportamental)
 
-Como apenas o **Xilinx ISE** processa arquivos `.coe` via CORE Generator para instanciar Block RAMs na Spartan-3AN, enquanto o **ModelSim** fora do laboratório compila apenas VHDL puro, a camada de memória foi isolada por interfaces idênticas (*drop-in replacements*):
+Como apenas o **Xilinx ISE** processa arquivos `.coe` via CORE Generator para instanciar Block RAMs na Spartan-3AN, enquanto o **ModelSim** fora do laboratório compila apenas VHDL puro, as memórias foram separadas em duas versões com a mesma interface (mesmo nome de `entity` e mesmas portas):
 
 ### Banco de Palavras (`rom_xilinx_palavras`)
-O wrapper [`rom_palavras.vhd`](../rom_palavras.vhd) define `entity Banco_Palavras`, recebe `endereco_requisitado` (9 bits), consulta `rom_xilinx_palavras` e fatia os 25 bits de saída em 5 letras de 5 bits:
+O módulo [`rom_palavras.vhd`](../rom_palavras.vhd) define `entity Banco_Palavras`, recebe `endereco_requisitado` (9 bits), consulta `rom_xilinx_palavras` e separa os 25 bits de saída em 5 letras de 5 bits:
 
 ```vhdl
 -- Trecho de rom_palavras.vhd: desempacotamento da palavra de 25 bits

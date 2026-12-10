@@ -8,7 +8,7 @@ O sistema é coordenado por **seis máquinas de estado síncronas** (todas opera
 
 ## 2.1. FSM do Driver de Teclado — `Interface_Teclado` ([`interface_teclado.vhd`](../interface_teclado.vhd))
 
-Diferente de abordagens baseadas em *Make Code*, a FSM final opera **exclusivamente na soltura da tecla (*Break Code*)**. Isso elimina automaticamente o *typematic repeat* (repetição ao segurar uma tecla) e resolve problemas de *key rollover* (quando o usuário pressiona uma segunda tecla antes de soltar a primeira).
+Em vez de registrar a tecla ao pressionar (*Make Code*), a FSM final registra apenas quando a tecla é solta (*Break Code*). Isso evita repetição indesejada ao segurar uma tecla (*typematic repeat*) e resolve o problema de pressionar duas teclas ao mesmo tempo (*rollover*).
 
 ```mermaid
 stateDiagram-v2
@@ -48,7 +48,7 @@ end case;
 
 ## 2.2. FSM Posicional de Digitação — `Interface_Digitacao` ([`digitacao.vhd`](../digitacao.vhd))
 
-O módulo controla a formação da palavra de 5 letras através de uma **FSM posicional** mapeada diretamente no sinal `estado_cursor` (`0` a `4` = lacunas ativas; `5` = transbordo/buffer cheio), combinada com uma flag de temporização (`aguardando_limpeza`) após o envio do chute.
+O módulo controla a formação da palavra de 5 letras por meio de uma FSM controlada diretamente pelo sinal `estado_cursor` (`0` a `4` para as 5 lacunas e `5` quando todas as letras estão preenchidas), junto com um temporizador de limpeza (`aguardando_limpeza`) após o envio do chute.
 
 ```mermaid
 stateDiagram-v2
@@ -121,7 +121,7 @@ stateDiagram-v2
 | :--- | :--- | :--- |
 | `REINICIA` | Mantém `Motor_Jogo` e `Interface_Digitacao` em reset (`rst_subsistemas = '1'`) e habilita o sorteio (`gatilho_rng = '1'`). | Bloqueia entradas do jogador durante a preparação. |
 | `SORTEIA_1` .. `SORTEIA_4` | Captura 4 endereços distintos do LFSR garantindo `to_integer(unsigned(s_numero_rng)) <= 449`. | Descarta automaticamente índices `450..511` e repetições entre os 4 tabuleiros. |
-| `BUSCA_1` .. `SALVA_4` | Injeta um endereço por ciclo na BRAM e coleta a palavra retornada no ciclo seguinte (latência de 1 clock). | Preenche `alvos_sorteados(0..3)` em apenas 5 ciclos de clock (100 ns). |
+| `BUSCA_1` .. `SALVA_4` | Envia um endereço por ciclo para a BRAM e lê a palavra correspondente no ciclo seguinte (pois a BRAM síncrona tem 1 ciclo de atraso na leitura). | Preenche `alvos_sorteados(0..3)` em apenas 5 ciclos de clock (100 ns). |
 | `JOGANDO` | Libera `rst_subsistemas <= '0'` e `tecla_valida_filtrada`. Monitora `ESC` e teclas `1`/`2`/`3` para reiniciar ou trocar o modo. | Sempre sorteia 4 palavras distintas, mesmo nos modos 1 e 2. |
 
 ---
@@ -151,7 +151,7 @@ stateDiagram-v2
 
 ## 2.5. FSM do Verificador Lógico — `Analista_Termo` ([`analista.vhd`](../analista.vhd))
 
-Executa a regra oficial de comparação de letras com tratamento exato de repetições em **duas passadas** (7 ciclos de clock no total entre disparo e sinalização de `pronto`):
+Compara o chute com a palavra-alvo tratando letras repetidas em **duas etapas** (7 ciclos de clock no total entre ativar `iniciar` e receber `pronto`):
 
 ```mermaid
 stateDiagram-v2
@@ -166,7 +166,7 @@ stateDiagram-v2
 1. **`ESPERA`:** mantém `pronto = '0'` e `idx_amarelo = 0`. Quando `iniciar = '1'`, registra `reg_chute <= chute`, `reg_alvo <= alvo`, limpa `alvo_usado` e inicializa `reg_cores` com `ANALISE_FALTANTE`.
 2. **`AVALIA_VERDES` (1 ciclo):** percorre `i` de `0` a `4` em paralelo; se `reg_chute(i) = reg_alvo(i)`, marca `reg_cores(i) <= ANALISE_CORRETA` e consome a letra no alvo (`alvo_usado(i) <= '1'`).
 3. **`AVALIA_AMARELOS` (5 ciclos):** a cada ciclo avalia uma posição `idx_amarelo` (`0..4`) do chute. Se ela não for verde (`reg_cores(idx_amarelo) = ANALISE_FALTANTE`), varre `j` de `0` a `4` no alvo buscando a primeira letra igual com `alvo_usado(j) = '0'`; encontrando, marca `ANALISE_DESLOCADA`, seta `alvo_usado(j) <= '1'` e interrompe o laço (`exit`).
-4. **`FIM`:** expõe `cores_out <= reg_cores`, levanta `pronto <= '1'` e aguarda `iniciar = '0'` do `Motor_Jogo` antes de voltar a `ESPERA`.
+4. **`FIM`:** atualiza `cores_out <= reg_cores`, ativa `pronto <= '1'` e aguarda `iniciar = '0'` do `Motor_Jogo` antes de voltar a `ESPERA`.
 
 ```vhdl
 -- Trecho de analista.vhd: fase sequencial de amarelos evitando contagem duplicada
@@ -192,7 +192,7 @@ when AVALIA_AMARELOS =>
 
 ## 2.6. FSM de Varredura da Grade de Vídeo — `Montador_Matriz` ([`montador_matriz.vhd`](../montador_matriz.vhd))
 
-Atualiza continuamente a memória `memoria_tela` (`9 × 32` células = 288 posições) em aproximadamente **5,8 µs** por varredura completa a 50 MHz (~2.800× mais rápido que um quadro VGA de 16,6 ms).
+Atualiza continuamente a memória `memoria_tela` (`9 × 32` células = 288 posições) em cerca de **5,8 µs** por varredura completa a 50 MHz (muito mais rápido que o tempo de um quadro VGA de 16,6 ms).
 
 ```mermaid
 stateDiagram-v2

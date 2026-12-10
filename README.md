@@ -15,7 +15,7 @@
 
 Implementação completa em hardware (VHDL) do jogo **Termo** (*Wordle* em português) para a placa **Xilinx Spartan-3AN**, utilizando um **teclado PS/2** como entrada e um **monitor VGA 640×480 @ 60 Hz** como saída de vídeo.
 
-O sistema suporta nativamente os **três modos clássicos** do jogo, selecionáveis a qualquer momento pelo teclado:
+O sistema implementa os **três modos** do jogo, que podem ser alternados a qualquer momento pelo teclado:
 
 | Tecla | Modo | Tabuleiros simultâneos | Tentativas | Máscara de vitória |
 | :---: | :--- | :---: | :---: | :---: |
@@ -89,7 +89,7 @@ flowchart LR
 ├── analista.vhd               # Comparador logico (verdes em paralelo, amarelos sequenciais)
 ├── montador_matriz.vhd        # Varredura sequencial da grade compacta 9x32
 ├── controlador_vga.vhd        # Temporizacao VGA 640x480 @ 60Hz e renderizacao de sprites/bordas
-├── rom_palavras.vhd           # Wrapper Banco_Palavras (instancia rom_xilinx_palavras)
+├── rom_palavras.vhd           # Modulo Banco_Palavras (instancia rom_xilinx_palavras e separa as 5 letras)
 ├── banco_palavras.vhd         # [Simulacao] Implementacao comportamental de rom_xilinx_palavras (32 palavras)
 ├── banco_palavras.coe         # [Xilinx ISE] Inicializacao BRAM com 450 palavras (25 bits cada)
 ├── rom_sprites.vhd            # [Simulacao] Implementacao comportamental de rom_sprites
@@ -103,14 +103,14 @@ flowchart LR
 
 ## Camada Dupla de Memória (`.coe` no ISE vs VHDL no ModelSim)
 
-O projeto mantém **duas implementações intercambiáveis (*drop-in replacements*)** para as memórias ROM, preservando exatamente os mesmos nomes de `entity` e as mesmas portas (`clka`, `addra`, `douta`). Isso permite sintetizar o projeto completo em BRAM no laboratório (Xilinx ISE) e simular fora do laboratório (ModelSim) sem alterar nenhum módulo de lógica:
+O projeto mantém **duas versões compatíveis** para as memórias ROM, usando exatamente os mesmos nomes de `entity` e as mesmas portas (`clka`, `addra`, `douta`). Isso permite sintetizar o projeto completo em BRAM no laboratório (Xilinx ISE) e simular fora do laboratório (ModelSim) sem alterar nenhum módulo de lógica:
 
 | Camada | Entidade instanciada | Síntese no Xilinx ISE (Spartan-3AN) | Simulação no ModelSim |
 | :--- | :--- | :--- | :--- |
 | **Banco de Palavras** | `rom_xilinx_palavras` *(usada por `Banco_Palavras` em [`rom_palavras.vhd`](rom_palavras.vhd))* | IP Core Block Memory Generator inicializado com [`banco_palavras.coe`](banco_palavras.coe) (**450 palavras** de 25 bits, índices `0..449`) | [`banco_palavras.vhd`](banco_palavras.vhd) — ROM comportamental síncrona em VHDL puro (**32 palavras**, indexadas por `addra(4 downto 0)`) |
 | **Banco de Sprites** | `rom_sprites` *(usada por `Controlador_VGA` em [`controlador_vga.vhd`](controlador_vga.vhd))* | IP Core Block Memory Generator inicializado com [`sprites.coe`](sprites.coe) (**432 linhas × 16 bits** = 27 sprites) | [`rom_sprites.vhd`](rom_sprites.vhd) + [`banco_sprites.vhd`](banco_sprites.vhd) — ROM síncrona em VHDL lendo `SPRITES_ROM` |
 
-> **Atenção aos nomes de arquivo no banco de palavras:** [`rom_palavras.vhd`](rom_palavras.vhd) contém a entidade wrapper `Banco_Palavras`, enquanto [`banco_palavras.vhd`](banco_palavras.vhd) contém o *mock* comportamental da entidade `rom_xilinx_palavras`. Ao sintetizar no **Xilinx ISE**, remova [`banco_palavras.vhd`](banco_palavras.vhd), [`rom_sprites.vhd`](rom_sprites.vhd) e [`banco_sprites.vhd`](banco_sprites.vhd) do projeto e adicione os dois IP Cores gerados a partir dos `.coe`. Ao simular no **ModelSim**, compile os `.vhd` comportamentais e ignore os `.coe`.
+> **Atenção aos nomes de arquivo no banco de palavras:** [`rom_palavras.vhd`](rom_palavras.vhd) contém a entidade intermediária `Banco_Palavras` (que lê e separa as 5 letras da ROM), enquanto [`banco_palavras.vhd`](banco_palavras.vhd) contém a versão comportamental de simulação da entidade `rom_xilinx_palavras`. Ao sintetizar no **Xilinx ISE**, remova [`banco_palavras.vhd`](banco_palavras.vhd), [`rom_sprites.vhd`](rom_sprites.vhd) e [`banco_sprites.vhd`](banco_sprites.vhd) do projeto e adicione os dois IP Cores gerados a partir dos `.coe`. Ao simular no **ModelSim**, compile os `.vhd` comportamentais e ignore os `.coe`.
 
 ---
 
@@ -123,7 +123,7 @@ O projeto mantém **duas implementações intercambiáveis (*drop-in replacement
 4. Para visualizar os arquivos de frame gerados via `TEXTIO`, abra [`tb/display.html`](tb/display.html) no navegador e selecione os `.txt` gerados.
 
 ### Síntese no Xilinx ISE (Spartan-3AN)
-1. Adicione todos os `.vhd` da raiz **exceto** os substitutos de simulação (`banco_palavras.vhd`, `rom_sprites.vhd` e `banco_sprites.vhd`).
+1. Adicione todos os `.vhd` da raiz **exceto** os arquivos usados apenas para simulação (`banco_palavras.vhd`, `rom_sprites.vhd` e `banco_sprites.vhd`).
 2. Gere no CORE Generator (Block Memory Generator — Single Port ROM) os dois núcleos:
    - `rom_xilinx_palavras`: largura 25 bits, profundidade 450 (endereçamento de 9 bits), inicializado com [`banco_palavras.coe`](banco_palavras.coe).
    - `rom_sprites`: largura 16 bits, profundidade 432 (endereçamento de 9 bits), inicializado com [`sprites.coe`](sprites.coe).
