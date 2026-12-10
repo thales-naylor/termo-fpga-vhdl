@@ -7,7 +7,7 @@
 - Thales Naylor
 - Gabriel de Santana Cardoso
 
-> **Nota:** o `README.md` e os textos da pasta `docs/` foram escritos completamente por IA a partir dos arquivos VHDL do projeto e das anotações do grupo. O visualizador [`tb/display.html`](tb/display.html) (uma versão modificada do [vhdl-display-simulator](https://github.com/fcayci/vhdl-display-simulator) para carregar vários frames e gerar GIFs) também foi feito completamente por IA, e o simulador em tempo real comentado no relatório foi feito no Craft Anything (aplicativo de vibecoding).
+> **Nota:** o `README.md` e os textos da pasta `docs/` foram escritos por IA a partir dos arquivos VHDL do projeto e das anotações do grupo. O visualizador [`tb/display.html`](tb/display.html) (uma versão modificada do [vhdl-display-simulator](https://github.com/fcayci/vhdl-display-simulator) para carregar vários frames e gerar GIFs) também foi feito completamente por IA, e o simulador em tempo real comentado no relatório foi feito no Craft Anything (aplicativo de vibecoding).
 
 ---
 
